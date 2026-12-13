@@ -108,11 +108,13 @@ function main(args)
     end
 
     mkpath(wf_dir)
-    write(joinpath(wf_dir, "CI.yml"), ci_yml)
+    existing = Set(readdir(wf_dir))
     for old in ("Documentation.yml", "Docs.yml", "ci.yml")
-        p = joinpath(wf_dir, old)
-        isfile(p) && rm(p)
+        if old in existing
+            rm(joinpath(wf_dir, old))
+        end
     end
+    write(joinpath(wf_dir, "CI.yml"), ci_yml)
     has_vignettes && write(joinpath(wf_dir, "vignettes.yml"), vig_yml)
     has_lean && write(joinpath(wf_dir, "lean.yml"), lean_yml)
     write(joinpath(root, ".github", "dependabot.yml"), dependabot_yml)
