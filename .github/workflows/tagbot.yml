@@ -1,0 +1,24 @@
+name: Reusable TagBot
+
+on:
+  workflow_call:
+    inputs:
+      registry:
+        description: 'Registry repository in owner/name format'
+        type: string
+        default: 'ecorecipes/EcorecipesRegistry'
+    secrets:
+      DOCUMENTER_KEY:
+        required: false
+
+jobs:
+  TagBot:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: JuliaRegistries/TagBot@v1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          ssh: ${{ secrets.DOCUMENTER_KEY }}
+          registry: ${{ inputs.registry }}

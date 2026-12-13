@@ -1,0 +1,30 @@
+name: Reusable Lean Proofs CI
+
+on:
+  workflow_call:
+    inputs:
+      proofs-dir:
+        description: 'Directory containing lakefile.toml or lakefile.lean'
+        type: string
+        default: 'proofs'
+      timeout-minutes:
+        description: 'Job timeout in minutes'
+        type: number
+        default: 45
+
+jobs:
+  lean:
+    name: Lean proofs (${{ inputs.proofs-dir }})
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build Lean proofs
+        working-directory: ${{ inputs.proofs-dir }}
+        run: |
+          lake exe cache get || true
+          lake build

@@ -1,0 +1,159 @@
+name: Reusable Julia CI
+
+on:
+  workflow_call:
+    inputs:
+      julia-versions:
+        description: 'JSON array of Julia versions to test'
+        type: string
+        default: '["1.13", "1"]'
+      os-matrix:
+        description: 'JSON array of runner OS labels (lowercase)'
+        type: string
+        default: '["ubuntu-latest", "macos-latest", "windows-latest"]'
+      register-ecorecipes:
+        description: 'Add EcorecipesRegistry before Pkg.test and docs'
+        type: boolean
+        default: true
+      run-format:
+        description: 'Run Runic.jl formatting check'
+        type: boolean
+        default: true
+      run-docs:
+        description: 'Build and deploy Documenter documentation'
+        type: boolean
+        default: true
+      docs-dir:
+        description: 'Documentation directory'
+        type: string
+        default: 'docs'
+      run-public-refs:
+        description: 'Check that tracked files cite only public sources'
+        type: boolean
+        default: true
+      run-readme-doctest:
+        description: 'Execute Julia Quick Start blocks in README.md'
+        type: boolean
+        default: false
+      timeout-minutes:
+        description: 'Per-job timeout in minutes'
+        type: number
+        default: 60
+
+jobs:
+  test:
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(inputs.julia-versions) }}
+        os: ${{ fromJSON(inputs.os-matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v3
+      - name: Add EcorecipesRegistry
+        if: ${{ inputs.register-ecorecipes }}
+        run: >-
+          julia --color=yes -e 'using Pkg;
+          Pkg.Registry.add("General");
+          Pkg.Registry.add(RegistrySpec(url = "https://github.com/ecorecipes/EcorecipesRegistry.git"))'
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+
+  format:
+    name: Runic format check
+    if: ${{ inputs.run-format }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - name: Check formatting with Runic.jl
+        run: |
+          julia --color=yes -e '
+            using Pkg
+            Pkg.activate(; temp = true)
+            Pkg.add(name = "Runic", version = "1")
+            using Runic
+            exit(Runic.main(["--check", "--diff", "."]))'
+
+  docs:
+    name: Documentation
+    if: ${{ inputs.run-docs }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          cache-compiled: 'true'
+      - name: Add EcorecipesRegistry
+        if: ${{ inputs.register-ecorecipes }}
+        run: >-
+          julia --color=yes -e 'using Pkg;
+          Pkg.Registry.add("General");
+          Pkg.Registry.add(RegistrySpec(url = "https://github.com/ecorecipes/EcorecipesRegistry.git"))'
+      - name: Instantiate docs environment
+        run: |
+          julia --project=${{ inputs.docs-dir }} -e '
+            using Pkg
+            Pkg.develop(PackageSpec(path = pwd()))
+            Pkg.instantiate()'
+      - name: Build and deploy docs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: julia --project=${{ inputs.docs-dir }} ${{ inputs.docs-dir }}/make.jl
+
+  public-refs:
+    name: Public sources check
+    if: ${{ inputs.run-public-refs }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ecorecipes/.github
+          path: .ecorecipes-infra
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - name: Verify no private notes or machine paths
+        run: julia --color=yes --startup-file=no .ecorecipes-infra/scripts/check_public_refs.jl
+
+  readme-doctest:
+    name: README Quick Start check
+    if: ${{ inputs.run-readme-doctest }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ecorecipes/.github
+          path: .ecorecipes-infra
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Add EcorecipesRegistry
+        if: ${{ inputs.register-ecorecipes }}
+        run: >-
+          julia --color=yes -e 'using Pkg;
+          Pkg.Registry.add("General");
+          Pkg.Registry.add(RegistrySpec(url = "https://github.com/ecorecipes/EcorecipesRegistry.git"))'
+      - name: Execute README Julia quick-start blocks
+        run: julia --project=. --color=yes .ecorecipes-infra/scripts/check_readme_doctest.jl

@@ -1,0 +1,66 @@
+name: Reusable Vignettes CI
+
+on:
+  workflow_call:
+    inputs:
+      julia-version:
+        description: 'Julia version for vignette execution'
+        type: string
+        default: '1.13'
+      render:
+        description: 'Render all Quarto vignettes with error: false before running hygiene checks'
+        type: boolean
+        default: true
+      check-sync:
+        description: 'Verify docs/src/tutorials matches rendered vignettes'
+        type: boolean
+        default: true
+      check-git-diff:
+        description: 'Fail if freshly rendered Markdown differs from committed pages'
+        type: boolean
+        default: false
+      timeout-minutes:
+        description: 'Job timeout in minutes'
+        type: number
+        default: 90
+
+jobs:
+  vignettes:
+    name: Render & verify vignettes
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: ecorecipes/.github
+          path: .ecorecipes-infra
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ inputs.julia-version }}
+      - uses: julia-actions/cache@v3
+      - name: Setup Quarto
+        if: ${{ inputs.render }}
+        uses: quarto-dev/quarto-actions/setup@v2
+      - name: Add EcorecipesRegistry
+        run: >-
+          julia --color=yes -e 'using Pkg;
+          Pkg.Registry.add("General");
+          Pkg.Registry.add(RegistrySpec(url = "https://github.com/ecorecipes/EcorecipesRegistry.git"))'
+      - name: Render vignettes (Markdown, strict error:false)
+        if: ${{ inputs.render }}
+        run: >-
+          julia --color=yes .ecorecipes-infra/scripts/render_vignettes.jl
+          --root=. --md-only --strict
+      - name: Check vignette hygiene (staleness, chunk drift, warnings, self-checks, paths)
+        run: >-
+          julia --color=yes .ecorecipes-infra/scripts/check_vignettes.jl --root=.
+      - name: Check docs/src/tutorials synchronization
+        if: ${{ inputs.check-sync }}
+        run: >-
+          julia --color=yes .ecorecipes-infra/scripts/sync_vignettes.jl --root=. --check
+      - name: Check committed vignette diff
+        if: ${{ inputs.render && inputs.check-git-diff }}
+        run: git diff --exit-code -- vignettes/

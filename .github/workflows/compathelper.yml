@@ -1,0 +1,31 @@
+name: Reusable CompatHelper
+
+on:
+  workflow_call:
+    inputs:
+      registries:
+        description: 'Comma-separated list of registries'
+        type: string
+        default: 'General,https://github.com/ecorecipes/EcorecipesRegistry.git'
+
+jobs:
+  CompatHelper:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - name: Run CompatHelper
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          julia --color=yes -e '
+            using Pkg
+            Pkg.activate(; temp = true)
+            Pkg.add("CompatHelper")
+            using CompatHelper
+            CompatHelper.main()'
