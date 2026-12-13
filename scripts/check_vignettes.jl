@@ -38,11 +38,11 @@ function extract_julia_chunks(text::AbstractString; is_qmd::Bool)
     buf = IOBuffer()
     for line in eachline(IOBuffer(text))
         if !in_chunk
-            if is_qmd && occursin(r"^```\{julia\b", strip(line))
+            if is_qmd && occursin(r"^```\s*(\{julia\b|julia\s*$)", strip(line))
                 in_chunk = true
                 echo_false = false
                 truncate(buf, 0)
-            elseif !is_qmd && occursin(r"^```julia\s*$", strip(line))
+            elseif !is_qmd && occursin(r"^```\s*julia\s*$", strip(line))
                 in_chunk = true
                 echo_false = false
                 truncate(buf, 0)
