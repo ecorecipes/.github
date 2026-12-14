@@ -103,8 +103,15 @@ end
 retarget_links(body::AbstractString, ext::AbstractString) =
     replace(body, r"\]\(\.\./(\d+_[A-Za-z0-9_]+)/\1\.(?:md|qmd)\)" => SubstitutionString("](../\\1/\\1.$ext)"))
 
-markdown_images(text::AbstractString) =
-    replace(text, r"<img\s+src=\"([^\"]+)\"[^>]*/>"s => s"![](\1)")
+function markdown_images(text::AbstractString)
+    return replace(text, r"<img\b([^>]*?)/>"s => function (tag)
+        sm = match(r"src=\"([^\"]+)\"", tag)
+        sm === nothing && return tag
+        am = match(r"alt=\"([^\"]*)\"", tag)
+        alt = am === nothing ? "" : replace(am.captures[1], '\n' => ' ')
+        return "![$alt]($(sm.captures[1]))"
+    end)
+end
 
 function pandoc(dir, body, args)
     cmd = Cmd(`quarto pandoc --from gfm+tex_math_dollars $args`; dir)

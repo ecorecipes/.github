@@ -93,20 +93,29 @@ function main(args)
     for d in dirs
         md_src = joinpath(vig, d, d * ".md")
         md_dst = joinpath(out, d * ".md")
-        fig_src = joinpath(vig, d, d * "_files")
-        fig_dst = joinpath(out, d * "_files")
         push!(expected, d * ".md")
-        isdir(fig_src) && push!(expected, d * "_files")
+        asset_suffixes = ("_files", "_figures")
+        for sfx in asset_suffixes
+            isdir(joinpath(vig, d, d * sfx)) && push!(expected, d * sfx)
+        end
         if check
             expected_md = tutorial_markdown(read(md_src, String))
             (isfile(md_dst) && read(md_dst, String) == expected_md) ||
                 push!(stale, d * ".md")
-            files_under(fig_src) == files_under(fig_dst) || push!(stale, d * "_files/")
+            for sfx in asset_suffixes
+                a_src = joinpath(vig, d, d * sfx)
+                a_dst = joinpath(out, d * sfx)
+                files_under(a_src) == files_under(a_dst) || push!(stale, d * sfx * "/")
+            end
         else
             mkpath(out)
             write(md_dst, tutorial_markdown(read(md_src, String)))
-            rm(fig_dst; recursive = true, force = true)
-            isdir(fig_src) && cp(fig_src, fig_dst)
+            for sfx in asset_suffixes
+                a_src = joinpath(vig, d, d * sfx)
+                a_dst = joinpath(out, d * sfx)
+                rm(a_dst; recursive = true, force = true)
+                isdir(a_src) && cp(a_src, a_dst)
+            end
         end
     end
 

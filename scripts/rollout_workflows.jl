@@ -17,6 +17,7 @@ function main(args)
 
     wf_dir = joinpath(root, ".github", "workflows")
     has_docs = run_docs && isfile(joinpath(root, "docs", "make.jl"))
+    has_tutorials_sync = has_docs && isdir(joinpath(root, "docs", "src", "tutorials"))
     has_vignettes = force_vignettes || (isdir(joinpath(root, "vignettes")) &&
         any(d -> occursin(r"^\d+_", d), readdir(joinpath(root, "vignettes"))))
     has_lean = force_lean || isdir(joinpath(root, "proofs"))
@@ -69,7 +70,7 @@ function main(args)
         uses: ecorecipes/.github/.github/workflows/vignettes.yml@main
         with:
           render: true
-          check-sync: $(has_docs ? "true" : "false")
+          check-sync: $(has_tutorials_sync ? "true" : "false")
     """
 
     lean_yml = """
@@ -113,6 +114,12 @@ function main(args)
         if old in existing
             rm(joinpath(wf_dir, old))
         end
+    end
+    if has_vignettes && ("Vignettes.yml" in existing)
+        rm(joinpath(wf_dir, "Vignettes.yml"))
+    end
+    if has_lean && ("Lean.yml" in existing)
+        rm(joinpath(wf_dir, "Lean.yml"))
     end
     write(joinpath(wf_dir, "CI.yml"), ci_yml)
     has_vignettes && write(joinpath(wf_dir, "vignettes.yml"), vig_yml)
